@@ -1,0 +1,575 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Farm Intrusion Detection · Simulation</title>
+<style>
+  :root {
+    --bg: #f4f2ec; --panel: #ffffff; --ink: #1d2320; --muted: #66706a; --line: #dedad0;
+    --field: #eef0e4; --grid: #dfe3d2; --zone: #3f7d4e; --zone-fill: rgba(63,125,78,.14);
+    --t1: #8a948e; --t2: #d49a1c; --t3: #e0661b; --t4: #c8262c;
+    --t1-bg: #eceeec; --t2-bg: #fbf1d9; --t3-bg: #fde6d6; --t4-bg: #fadcdc;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #141816; --panel: #1c211f; --ink: #e6ebe7; --muted: #95a199; --line: #2d3430;
+      --field: #1a2420; --grid: #24302a; --zone: #6fbf82; --zone-fill: rgba(111,191,130,.13);
+      --t1: #8b958f; --t2: #e8b23d; --t3: #f0823a; --t4: #f0484e;
+      --t1-bg: #262b29; --t2-bg: #3a3020; --t3-bg: #3d2a1d; --t4-bg: #421f21;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 14px/1.45 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+  header { display: flex; align-items: center; gap: 12px 16px; padding: 14px 20px;
+           border-bottom: 1px solid var(--line); background: var(--panel); flex-wrap: wrap; }
+  header h1 { font-size: 17px; margin: 0; letter-spacing: -.01em; }
+  header .sub { color: var(--muted); }
+  .spacer { flex: 1; }
+  .controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .clock { font-variant-numeric: tabular-nums; color: var(--muted); min-width: 70px; text-align: right; }
+  button, select { font: inherit; border: 1px solid var(--line); background: var(--panel); color: var(--ink);
+           padding: 6px 12px; border-radius: 6px; cursor: pointer; }
+  button:hover, select:hover { border-color: var(--muted); }
+  button.primary { background: var(--zone); color: #fff; border-color: var(--zone); }
+  main { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(320px, 1fr); gap: 16px;
+         padding: 16px 20px; max-width: 1500px; margin: 0 auto; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; padding: 12px 16px; } }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+  .panel h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted);
+              margin: 0 0 10px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+  .stack { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+  #map-wrap { position: relative; }
+  canvas { width: 100%; aspect-ratio: 1; display: block; border-radius: 8px; background: var(--field); }
+  canvas.editing { cursor: crosshair; }
+  .map-tools { display: flex; gap: 8px; align-items: center; margin-top: 10px; flex-wrap: wrap; }
+  .hint { color: var(--muted); font-size: 13px; }
+  .banner { position: absolute; top: 10px; left: 10px; background: var(--panel); color: var(--muted);
+            padding: 4px 10px; border-radius: 99px; font-size: 12px; border: 1px solid var(--line); display: none; }
+  .siren { position: absolute; top: 10px; right: 10px; background: var(--t4); color: #fff;
+           padding: 4px 10px; border-radius: 99px; font-weight: 600; font-size: 12px; display: none;
+           animation: blink 0.8s steps(2) infinite; }
+  @keyframes blink { 50% { opacity: .35; } }
+  .tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+  .tile { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+  .tile .k { font-size: 12px; color: var(--muted); }
+  .tile .v { font-size: 24px; font-weight: 650; font-variant-numeric: tabular-nums; }
+  .tierbar { display: flex; height: 8px; border-radius: 4px; overflow: hidden; margin-top: 10px; background: var(--t1-bg); }
+  .tierbar span { display: block; }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 8px; font-size: 12px; color: var(--muted); }
+  .legend i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+  .chip { display: inline-block; padding: 1px 8px; border-radius: 99px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .chip.t1 { background: var(--t1-bg); color: var(--t1); } .chip.t2 { background: var(--t2-bg); color: var(--t2); }
+  .chip.t3 { background: var(--t3-bg); color: var(--t3); } .chip.t4 { background: var(--t4-bg); color: var(--t4); }
+  .row { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; padding: 9px 0; border-top: 1px solid var(--line); }
+  .row:first-child { border-top: 0; }
+  .row .name { font-weight: 600; text-transform: capitalize; }
+  .row .meta { color: var(--muted); font-size: 13px; grid-column: 1 / -1; font-variant-numeric: tabular-nums; }
+  .meter { grid-column: 1 / -1; height: 6px; background: var(--t1-bg); border-radius: 3px; overflow: hidden; }
+  .meter span { display: block; height: 100%; }
+  .feed { max-height: 380px; overflow-y: auto; }
+  .alert { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: start; padding: 9px 0; border-top: 1px solid var(--line); }
+  .alert:first-child { border-top: 0; }
+  .alert .when { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .alert .acts { color: var(--muted); font-size: 12px; }
+  .empty { color: var(--muted); padding: 8px 0; }
+  .outbox { max-height: 260px; overflow-y: auto; }
+  .outbox div { font-size: 13px; padding: 5px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+  .outbox div:first-child { border-top: 0; }
+  .outbox b { text-transform: uppercase; font-size: 11px; letter-spacing: .05em; margin-right: 6px; }
+  .formula { font: 13px/1.6 ui-monospace, "SF Mono", Menlo, monospace; overflow-x: auto; }
+  .formula .muted { color: var(--muted); }
+  @media (max-width: 600px) { .tiles { grid-template-columns: repeat(2, 1fr); } }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Farm Threat Monitor · Simulation</h1>
+    <div class="sub">Threat-severity classification and graduated response, running in your browser</div>
+  </div>
+  <div class="spacer"></div>
+  <div class="controls">
+    <select id="scenario" title="Scenario">
+      <option value="mixed">Mixed (all behaviours)</option>
+      <option value="cow_grazing">Cow grazing</option>
+      <option value="boar_raid">Wild boar raid</option>
+      <option value="elephant_approach">Elephant approach</option>
+      <option value="random">Random (endless)</option>
+    </select>
+    <select id="speed" title="Simulation speed">
+      <option value="1">1×</option>
+      <option value="2" selected>2×</option>
+      <option value="4">4×</option>
+      <option value="8">8×</option>
+    </select>
+    <button id="play" class="primary">Pause</button>
+    <button id="restart">Restart</button>
+    <span class="clock" id="clock">0:00</span>
+  </div>
+</header>
+
+<main>
+  <div class="stack">
+    <section class="panel">
+      <h2>Field map <span class="hint" style="text-transform:none;letter-spacing:0;font-weight:400">ground plane, metres</span></h2>
+      <div id="map-wrap">
+        <canvas id="map" width="900" height="900"></canvas>
+        <div class="banner" id="banner">Scenario finished · press Restart</div>
+        <div class="siren" id="siren">DETERRENT ACTIVE</div>
+      </div>
+      <div class="map-tools">
+        <button id="edit-zone">Edit protected zone</button>
+        <button id="save-zone" class="primary" hidden>Save zone</button>
+        <button id="cancel-zone" hidden>Cancel</button>
+        <span class="hint" id="zone-hint"></span>
+      </div>
+      <div class="legend">
+        <span><i style="background:var(--t1)"></i>Tier 1 · log only</span>
+        <span><i style="background:var(--t2)"></i>Tier 2 · push</span>
+        <span><i style="background:var(--t3)"></i>Tier 3 · deterrent</span>
+        <span><i style="background:var(--t4)"></i>Tier 4 · SMS/call</span>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>This run</h2>
+      <div class="tiles">
+        <div class="tile"><div class="k">Animals detected</div><div class="v" id="s-intrusions">0</div></div>
+        <div class="tile"><div class="k">Alerts sent</div><div class="v" id="s-alerts">0</div></div>
+        <div class="tile"><div class="k">Deterred (T3+)</div><div class="v" id="s-deter">0</div></div>
+        <div class="tile"><div class="k">Escalated (T4)</div><div class="v" id="s-escalate">0</div></div>
+      </div>
+      <div class="tierbar" id="tierbar"></div>
+      <div class="legend" id="species-legend"></div>
+    </section>
+  </div>
+
+  <div class="stack">
+    <section class="panel">
+      <h2>In view now</h2>
+      <div id="active"><div class="empty">No animals in view.</div></div>
+    </section>
+    <section class="panel">
+      <h2>Alert feed</h2>
+      <div class="feed" id="alerts"><div class="empty">No alerts yet.</div></div>
+    </section>
+    <section class="panel">
+      <h2>Outbound messages <span class="hint" style="text-transform:none;letter-spacing:0;font-weight:400">simulated, nothing is sent</span></h2>
+      <div class="outbox" id="outbox"><div class="empty">Nothing sent.</div></div>
+    </section>
+    <section class="panel">
+      <h2>Threat Severity Score</h2>
+      <div class="formula" id="formula"></div>
+    </section>
+  </div>
+</main>
+
+<script>
+// ───────────────────────── Configuration (mirrors config/farm.yaml) ─────────────────────────
+const CONFIG = {
+  name: "Demo Farm (Coimbatore)",
+  field_size_m: [100, 100],
+  zone: [[35, 35], [65, 35], [65, 65], [35, 65]],
+  scoring: { max_distance_m: 60, max_closing_speed_mps: 3.0, w_base: 0.35, w_proximity: 0.45,
+             w_speed: 0.20, min_confidence: 0.35, default_species_weight: 0.3 },
+  species_weights: { elephant: 1.0, tiger: 1.0, leopard: 1.0, bear: 0.95, wild_boar: 0.85, nilgai: 0.6,
+                     monkey: 0.45, dog: 0.35, horse: 0.25, cow: 0.2, goat: 0.15, sheep: 0.15, bird: 0.05 },
+  tiers: { thresholds: [20, 45, 70], hysteresis: 5, cooldown_s: {2: 300, 3: 45, 4: 600}, deterrent_duration_s: 15 },
+};
+const FPS = 5, DT = 1 / FPS;
+const SEND_DELTA = 5.0, SEND_INTERVAL_S = 3.0;
+
+// ───────────────────────── Random numbers (seedable) ─────────────────────────
+function makeRng(seed) {
+  let a = seed >>> 0;
+  const rng = () => { a = (a + 0x6D2B79F5) >>> 0; let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  rng.uniform = (lo, hi) => lo + (hi - lo) * rng();
+  rng.gauss = (mu, sigma) => mu + sigma * Math.sqrt(-2 * Math.log(1 - rng())) * Math.cos(2 * Math.PI * rng());
+  rng.choice = (arr) => arr[Math.floor(rng() * arr.length)];
+  rng.weighted = (items, weights) => { const tot = weights.reduce((a, b) => a + b, 0);
+    let r = rng() * tot; for (let i = 0; i < items.length; i++) { r -= weights[i]; if (r < 0) return items[i]; }
+    return items[items.length - 1]; };
+  return rng;
+}
+
+// ───────────────────────── Geometry ─────────────────────────
+function pointInPolygon([x, y], poly) {
+  let inside = false;
+  for (let i = 0; i < poly.length; i++) {
+    const [x1, y1] = poly[i], [x2, y2] = poly[(i + 1) % poly.length];
+    if ((y1 > y) !== (y2 > y) && x < x1 + (y - y1) * (x2 - x1) / (y2 - y1)) inside = !inside;
+  }
+  return inside;
+}
+function segmentDistance([px, py], [ax, ay], [bx, by]) {
+  const dx = bx - ax, dy = by - ay, len = dx * dx + dy * dy;
+  if (len === 0) return Math.hypot(px - ax, py - ay);
+  const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / len));
+  return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+}
+function distanceToPolygon(p, poly) {
+  if (pointInPolygon(p, poly)) return 0;
+  let best = Infinity;
+  for (let i = 0; i < poly.length; i++) best = Math.min(best, segmentDistance(p, poly[i], poly[(i + 1) % poly.length]));
+  return best;
+}
+const centroid = (poly) => [poly.reduce((a, p) => a + p[0], 0) / poly.length, poly.reduce((a, p) => a + p[1], 0) / poly.length];
+
+// ───────────────────────── Threat Severity Score ─────────────────────────
+const clamp = (x, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, x));
+function computeTss(species, confidence, distance, closing, cfg) {
+  const ws = clamp(CONFIG.species_weights[species] ?? cfg.default_species_weight);
+  const c = clamp(confidence);
+  const P = 1 - clamp(distance / cfg.max_distance_m);
+  const V = clamp(closing / cfg.max_closing_speed_mps);
+  const motion = (cfg.w_base + cfg.w_proximity * P + cfg.w_speed * V) / (cfg.w_base + cfg.w_proximity + cfg.w_speed);
+  return Math.round(100 * ws * c * motion * 100) / 100;
+}
+
+// ───────────────────────── Tier engine ─────────────────────────
+const TIER_ACTIONS = {1: [], 2: ["push"], 3: ["push", "deterrent"], 4: ["push", "deterrent", "sms", "call"]};
+const TIER_NAMES = {1: "Log only", 2: "Notify", 3: "Deter", 4: "Escalate"};
+function tierForScore(score, cfg, current) {
+  const tier = 1 + cfg.thresholds.filter((t) => score >= t).length;
+  if (current == null || tier >= current) return tier;
+  let t = current;
+  while (t > tier && score < cfg.thresholds[t - 2] - cfg.hysteresis) t--;
+  return t;
+}
+class TierEngine {
+  constructor(cfg) { this.cfg = cfg; this.state = new Map(); }
+  decide(key, score, now) {
+    let s = this.state.get(key); const isNew = !s;
+    if (!s) { s = {tier: 1, peak: 1, lastFired: {}}; this.state.set(key, s); }
+    const prev = s.tier, tier = tierForScore(score, this.cfg, isNew ? null : prev);
+    const escalated = tier > prev;
+    s.tier = tier; s.peak = Math.max(s.peak, tier);
+    let actions = [];
+    if (tier >= 2) {
+      const fired = s.lastFired[tier];
+      if (escalated || fired == null || now - fired >= (this.cfg.cooldown_s[tier] || 0)) {
+        actions = [...TIER_ACTIONS[tier]];
+        for (let t = 2; t <= tier; t++) s.lastFired[t] = now;
+      }
+    }
+    return {tier, actions, escalated, peak: s.peak};
+  }
+  forget(key) { this.state.delete(key); }
+}
+
+// ───────────────────────── Tracker ─────────────────────────
+class Track {
+  constructor(id, t) { this.id = id; this.created = t; this.history = []; this.confSum = {}; this.labelHits = {};
+    this.hits = 0; this.lastSeen = 0; }
+  add(d, t) {
+    let x = d.x, y = d.y;
+    if (this.history.length) { const [, px, py] = this.history[this.history.length - 1]; x = .6 * d.x + .4 * px; y = .6 * d.y + .4 * py; }
+    this.history.push([t, x, y]); if (this.history.length > 90) this.history.shift();
+    this.confSum[d.label] = (this.confSum[d.label] || 0) + d.confidence;
+    this.labelHits[d.label] = (this.labelHits[d.label] || 0) + 1;
+    this.hits++; this.lastSeen = t;
+  }
+  get position() { const h = this.history[this.history.length - 1]; return [h[1], h[2]]; }
+  get species() { return Object.keys(this.confSum).reduce((a, b) => this.confSum[a] >= this.confSum[b] ? a : b); }
+  get confidence() { const sp = this.species; return (this.confSum[sp] / this.labelHits[sp]) * (this.labelHits[sp] / this.hits); }
+  closingSpeed(distFn, windowS = 2.0) {
+    if (this.history.length < 3) return 0;
+    const tEnd = this.history[this.history.length - 1][0];
+    const pts = this.history.filter(([t]) => tEnd - t <= windowS);
+    if (pts.length < 3 || pts[pts.length - 1][0] - pts[0][0] < 0.5) return 0;
+    const t0 = pts[0][0], ts = pts.map((p) => p[0] - t0), ds = pts.map((p) => distFn([p[1], p[2]]));
+    const n = ts.length, mt = ts.reduce((a, b) => a + b) / n, md = ds.reduce((a, b) => a + b) / n;
+    let num = 0, den = 0;
+    for (let i = 0; i < n; i++) { num += (ts[i] - mt) * (ds[i] - md); den += (ts[i] - mt) ** 2; }
+    return den ? -num / den : 0;
+  }
+}
+class CentroidTracker {
+  constructor() { this.maxMatch = 8.0; this.maxMissed = 2.0; this.minHits = 3; this.tracks = new Map(); this.nextId = 1; }
+  update(dets, t) {
+    const pairs = [];
+    for (const [id, tr] of this.tracks) { const [tx, ty] = tr.position;
+      dets.forEach((d, di) => { const dist = Math.hypot(d.x - tx, d.y - ty); if (dist <= this.maxMatch) pairs.push([dist, id, di]); }); }
+    pairs.sort((a, b) => a[0] - b[0]);
+    const usedT = new Set(), usedD = new Set();
+    for (const [, id, di] of pairs) { if (usedT.has(id) || usedD.has(di)) continue;
+      this.tracks.get(id).add(dets[di], t); usedT.add(id); usedD.add(di); }
+    dets.forEach((d, di) => { if (!usedD.has(di)) { const tr = new Track(this.nextId++, t); tr.add(d, t); this.tracks.set(tr.id, tr); } });
+    const ended = [...this.tracks.values()].filter((tr) => t - tr.lastSeen > this.maxMissed);
+    ended.forEach((tr) => this.tracks.delete(tr.id));
+    return [[...this.tracks.values()].filter((tr) => tr.hits >= this.minHits), ended.filter((tr) => tr.hits >= this.minHits)];
+  }
+}
+
+// ───────────────────────── Simulated detector ─────────────────────────
+const SPECIES_CONFIDENCE = {elephant: .92, wild_boar: .8, cow: .88, dog: .78, bird: .6, leopard: .75, monkey: .7, nilgai: .8};
+const CONFUSABLE = {wild_boar: "dog", dog: "wild_boar", cow: "nilgai", nilgai: "cow", leopard: "dog", monkey: "dog", elephant: "cow", bird: "bird"};
+const sp = (at, species, start, behaviour, speed, target = null, lifetime = 120) => ({at, species, start, behaviour, speed, target, lifetime});
+function scenarios(zone, [w, h]) {
+  const [cx, cy] = centroid(zone);
+  return {
+    cow_grazing: [sp(0, "cow", [2, cy + 5], "approach", 0.5, null, 90)],
+    boar_raid: [sp(0, "wild_boar", [w - 2, 8], "approach", 1.4), sp(3, "wild_boar", [w - 4, 4], "approach", 1.3)],
+    elephant_approach: [sp(0, "elephant", [cx, h - 1], "charge", 0.7)],
+    mixed: [
+      sp(0, "cow", [3, cy - 10], "graze", 0.3, null, 100),
+      sp(4, "bird", [w * .8, h * .8], "pass", 2.5, [w * .1, h * .9]),
+      sp(10, "dog", [w - 2, h * .2], "pass", 1.5, [2, h * .15]),
+      sp(25, "wild_boar", [w - 2, 6], "approach", 1.3),
+      sp(55, "elephant", [cx - 10, h - 1], "charge", 0.7),
+    ],
+  };
+}
+class SimulatedDetector {
+  constructor(zone, size, scenario, seed) {
+    this.zone = zone; this.size = size; this.scenario = scenario; this.rng = makeRng(seed);
+    this.pending = scenario === "random" ? [] : [...scenarios(zone, size)[scenario]].sort((a, b) => a.at - b.at);
+    this.animals = []; this.nextRandom = 0;
+  }
+  randomSpawn(t) {
+    const r = this.rng, [w, h] = this.size;
+    const species = r.weighted(Object.keys(SPECIES_CONFIDENCE), [1, 3, 4, 3, 3, 1, 2, 2]);
+    const side = r.choice("nsew");
+    const start = {n: [r.uniform(5, w - 5), h - 1], s: [r.uniform(5, w - 5), 1], e: [w - 1, r.uniform(5, h - 5)], w: [1, r.uniform(5, h - 5)]}[side];
+    const behaviour = r.choice(["approach", "graze", "pass", "charge"]);
+    const speed = {graze: .3, pass: 1.5, approach: 1.0, charge: .7}[behaviour];
+    return sp(t, species, start, behaviour, speed, behaviour === "pass" ? [w - start[0], h - start[1]] : null, 90);
+  }
+  stepAnimal(a, t, dt) {
+    const s = a.spawn, [cx, cy] = centroid(this.zone), inside = pointInPolygon([a.x, a.y], this.zone);
+    let tx, ty, speed;
+    if (s.behaviour === "pass") { [tx, ty] = s.target || [this.size[0] - s.start[0], this.size[1] - s.start[1]]; speed = s.speed; }
+    else if (s.behaviour === "graze" || (inside && (s.behaviour === "approach" || s.behaviour === "charge"))) {
+      if (t >= (a.turnAt || 0)) { a.turnAt = t + a.rng.uniform(2, 5); a.goal = [a.x + a.rng.uniform(-6, 6), a.y + a.rng.uniform(-6, 6)]; }
+      [tx, ty] = a.goal; speed = 0.25;
+    } else {
+      tx = cx; ty = cy; speed = s.speed;
+      if (s.behaviour === "charge") speed = Math.hypot(cx - a.x, cy - a.y) > 35 ? s.speed : 2.2;
+    }
+    const dx = tx - a.x, dy = ty - a.y, d = Math.hypot(dx, dy);
+    if (d > 1e-6) { const step = Math.min(d, speed * dt); a.x += dx / d * step; a.y += dy / d * step; }
+    const [w, h] = this.size, out = !(a.x >= -2 && a.x <= w + 2 && a.y >= -2 && a.y <= h + 2);
+    if (out || t - a.born > s.lifetime || (s.behaviour === "pass" && d < 1)) a.alive = false;
+  }
+  read(t, dt) {
+    if (this.scenario === "random" && t >= this.nextRandom) { this.pending.push(this.randomSpawn(t)); this.nextRandom = t + this.rng.uniform(12, 25); }
+    while (this.pending.length && this.pending[0].at <= t) {
+      const s = this.pending.shift();
+      this.animals.push({spawn: s, x: s.start[0], y: s.start[1], born: t, rng: makeRng(Math.floor(this.rng() * 2 ** 32)), alive: true});
+    }
+    const dets = [];
+    for (const a of this.animals) {
+      this.stepAnimal(a, t, dt);
+      if (!a.alive || this.rng() < 0.06) continue;                       // missed frame
+      let label = a.spawn.species, conf = (SPECIES_CONFIDENCE[label] ?? .7) + this.rng.gauss(0, .05);
+      if (this.rng() < 0.05) { label = CONFUSABLE[label] || label; conf -= .25; }   // misclassification
+      dets.push({label, confidence: clamp(conf), x: a.x + this.rng.gauss(0, .35), y: a.y + this.rng.gauss(0, .35)});
+    }
+    this.animals = this.animals.filter((a) => a.alive);
+    return dets;
+  }
+  get finished() { return this.scenario !== "random" && !this.pending.length && !this.animals.length; }
+}
+
+// ───────────────────────── Pipeline (edge node + cloud, in one loop) ─────────────────────────
+let sim;
+function newSim(scenario) {
+  sim = {
+    t: 0, scenario, zone: CONFIG.zone.map((p) => [...p]),
+    detector: null, tracker: new CentroidTracker(), engine: new TierEngine(CONFIG.tiers),
+    sent: new Map(), latest: new Map(), paths: new Map(), perTrack: new Map(),
+    alerts: [], outbox: [], alertsSent: 0, nextAlertId: 1, deterrentUntil: -1, tail: null, done: false,
+  };
+  sim.detector = new SimulatedDetector(sim.zone, CONFIG.field_size_m, scenario, (Math.random() * 2 ** 32) >>> 0);
+}
+
+function dispatch(ev, d) {
+  const name = ev.species.replace("_", " ");
+  const where = ev.distance_m === 0 ? "inside the protected zone" : `${ev.distance_m.toFixed(0)} m from the protected zone`;
+  const moving = ev.closing_speed_mps > 0.3 ? `, approaching at ${ev.closing_speed_mps.toFixed(1)} m/s` : "";
+  const title = `Tier ${d.tier} ${TIER_NAMES[d.tier]}: ${name} detected` + (d.escalated && d.tier > 2 ? " (escalated)" : "");
+  let body = `${name[0].toUpperCase() + name.slice(1)} ${where}${moving}. Threat score ${ev.tss.toFixed(0)}/100.`;
+  if (d.actions.includes("deterrent")) { body += " Siren and lights activated."; sim.deterrentUntil = sim.t + CONFIG.tiers.deterrent_duration_s; }
+  const add = (channel, text) => { sim.outbox.unshift({channel, text, t: sim.t}); sim.outbox.length = Math.min(sim.outbox.length, 40); };
+  if (d.actions.includes("push")) add("push", `${title}: ${body}`);
+  if (d.actions.includes("sms")) add("sms", `[${CONFIG.name}] DANGER: ${body}`);
+  if (d.actions.includes("call")) add("call", `Wildlife alert from ${CONFIG.name}. ${body}`);
+}
+
+function step() {
+  const t = sim.t, distFn = (p) => distanceToPolygon(p, sim.zone);
+  const dets = sim.detector.read(t, DT).filter((d) => d.confidence >= CONFIG.scoring.min_confidence);
+  const [live, ended] = sim.tracker.update(dets, t);
+  for (const tr of live) {
+    if (tr.lastSeen !== t) continue;
+    const pos = tr.position, dist = distFn(pos), closing = tr.closingSpeed(distFn);
+    const ev = {id: tr.id, species: tr.species, confidence: tr.confidence, x: pos[0], y: pos[1],
+                distance_m: Math.round(dist * 100) / 100, closing_speed_mps: Math.round(closing * 100) / 100,
+                tss: computeTss(tr.species, tr.confidence, dist, closing, CONFIG.scoring)};
+    const s = sim.sent.get(tr.id) || {tss: -1, t: -1e9};
+    if (Math.abs(ev.tss - s.tss) < SEND_DELTA && t - s.t < SEND_INTERVAL_S) {
+      const prev = sim.latest.get(tr.id); if (prev) Object.assign(prev, {...ev, tier: prev.tier}); continue;
+    }
+    sim.sent.set(tr.id, {tss: ev.tss, t});
+    const d = sim.engine.decide(tr.id, ev.tss, t);
+    ev.tier = d.tier;
+    sim.latest.set(tr.id, ev);
+    const pt = sim.perTrack.get(tr.id) || {species: ev.species, tier: 1};
+    pt.species = ev.species; pt.tier = Math.max(pt.tier, d.tier); sim.perTrack.set(tr.id, pt);
+    if (d.actions.length) {
+      sim.alertsSent++;
+      sim.alerts.unshift({...ev, tier: d.tier, actions: d.actions, t, id: sim.nextAlertId++});
+      sim.alerts.length = Math.min(sim.alerts.length, 60);
+      dispatch(ev, d);
+    }
+  }
+  for (const tr of live) { const p = sim.paths.get(tr.id) || []; p.push(tr.position); if (p.length > 120) p.shift(); sim.paths.set(tr.id, p); }
+  for (const tr of ended) { sim.latest.delete(tr.id); sim.paths.delete(tr.id); sim.sent.delete(tr.id); sim.engine.forget(tr.id); }
+
+  if (sim.tail === null && sim.detector.finished) sim.tail = Math.floor((sim.tracker.maxMissed + 1) / DT);
+  if (sim.tail !== null && sim.tail-- <= 0) sim.done = true;
+  sim.t = Math.round((sim.t + DT) * 1000) / 1000;
+}
+
+// ───────────────────────── Rendering ─────────────────────────
+const $ = (id) => document.getElementById(id);
+const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const TIER_LABEL = {1: "T1 Log", 2: "T2 Notify", 3: "T3 Deter", 4: "T4 Escalate"};
+const canvas = $("map"), ctx = canvas.getContext("2d");
+let editing = null;
+
+function toPx([x, y]) { const [w, h] = CONFIG.field_size_m, pad = 30, s = (canvas.width - 2 * pad) / Math.max(w, h); return [pad + x * s, canvas.height - pad - y * s]; }
+function toM(px, py) { const [w, h] = CONFIG.field_size_m, pad = 30, s = (canvas.width - 2 * pad) / Math.max(w, h);
+  return [Math.round((px - pad) / s * 10) / 10, Math.round((canvas.height - pad - py) / s * 10) / 10]; }
+const fmtTime = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+const where = (e) => e.distance_m === 0 ? "inside zone" : `${e.distance_m.toFixed(0)} m from zone`;
+const motion = (e) => e.closing_speed_mps > 0.3 ? `closing ${e.closing_speed_mps.toFixed(1)} m/s` : e.closing_speed_mps < -0.3 ? "moving away" : "stationary";
+
+function drawMap() {
+  const [w, h] = CONFIG.field_size_m;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.strokeStyle = css("--grid"); ctx.lineWidth = 1;
+  for (let m = 0; m <= Math.max(w, h); m += 10) {
+    let [x0, y0] = toPx([m, 0]), [x1, y1] = toPx([m, h]); ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+    [x0, y0] = toPx([0, m]); [x1, y1] = toPx([w, m]); ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+  }
+  const zone = editing || sim.zone;
+  if (zone.length) {
+    ctx.beginPath(); zone.forEach((p, i) => { const [x, y] = toPx(p); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
+    if (!editing) { ctx.closePath(); ctx.fillStyle = css("--zone-fill"); ctx.fill(); }
+    ctx.strokeStyle = css("--zone"); ctx.lineWidth = 3; ctx.setLineDash(editing ? [8, 6] : []); ctx.stroke(); ctx.setLineDash([]);
+    if (editing) zone.forEach((p) => { const [x, y] = toPx(p); ctx.fillStyle = css("--zone"); ctx.beginPath(); ctx.arc(x, y, 6, 0, 7); ctx.fill(); });
+    else { const [x, y] = toPx(centroid(zone)); ctx.fillStyle = css("--zone"); ctx.font = "600 20px system-ui"; ctx.textAlign = "center"; ctx.fillText("PROTECTED ZONE", x, y); }
+  }
+  if (editing) return;
+  for (const t of sim.latest.values()) {
+    const color = css(`--t${t.tier}`), path = sim.paths.get(t.id) || [];
+    if (path.length > 1) { ctx.strokeStyle = color; ctx.globalAlpha = .45; ctx.lineWidth = 3; ctx.beginPath();
+      path.forEach((p, i) => { const [x, y] = toPx(p); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }); ctx.stroke(); ctx.globalAlpha = 1; }
+    const [x, y] = toPx([t.x, t.y]), r = 6 + t.tss / 10;
+    ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
+    ctx.strokeStyle = css("--panel"); ctx.lineWidth = 2; ctx.stroke();
+    ctx.fillStyle = css("--ink"); ctx.font = "600 19px system-ui"; ctx.textAlign = "left";
+    ctx.fillText(`${t.species.replace("_", " ")} · ${t.tss.toFixed(0)}`, x + 8 + r, y + 6);
+  }
+}
+
+function render() {
+  drawMap();
+  $("clock").textContent = fmtTime(sim.t);
+  const active = [...sim.latest.values()].sort((a, b) => b.tss - a.tss);
+  $("active").innerHTML = active.length ? active.map((t) => `
+    <div class="row">
+      <span class="name">${esc(t.species.replace("_", " "))}</span>
+      <span class="chip t${t.tier}">${TIER_LABEL[t.tier]}</span>
+      <div class="meter"><span style="width:${t.tss}%;background:var(--t${t.tier})"></span></div>
+      <span class="meta">TSS ${t.tss.toFixed(1)} · ${where(t)} · ${motion(t)} · conf ${(t.confidence * 100).toFixed(0)}%</span>
+    </div>`).join("") : `<div class="empty">No animals in view.</div>`;
+  $("siren").style.display = sim.t < sim.deterrentUntil ? "block" : "none";
+  $("banner").style.display = sim.done ? "block" : "none";
+
+  $("alerts").innerHTML = sim.alerts.length ? sim.alerts.map((a) => `
+    <div class="alert">
+      <span class="chip t${a.tier}">T${a.tier}</span>
+      <div><b style="text-transform:capitalize">${esc(a.species.replace("_", " "))}</b> · TSS ${a.tss.toFixed(0)} · ${where(a)}
+        <div class="acts">${a.actions.join(" + ")}</div></div>
+      <span class="when">${fmtTime(a.t)}</span>
+    </div>`).join("") : `<div class="empty">No alerts yet.</div>`;
+
+  $("outbox").innerHTML = sim.outbox.length ? sim.outbox.map((m) => `<div><b>${esc(m.channel)}</b>${esc(m.text)}</div>`).join("")
+    : `<div class="empty">Nothing sent.</div>`;
+
+  const bt = {1: 0, 2: 0, 3: 0, 4: 0}, bs = {};
+  for (const p of sim.perTrack.values()) { bt[p.tier]++; bs[p.species] = (bs[p.species] || 0) + 1; }
+  const total = Math.max(1, sim.perTrack.size);
+  $("s-intrusions").textContent = sim.perTrack.size;
+  $("s-alerts").textContent = sim.alertsSent;
+  $("s-deter").textContent = bt[3] + bt[4];
+  $("s-escalate").textContent = bt[4];
+  $("tierbar").innerHTML = [1, 2, 3, 4].map((t) => `<span style="width:${bt[t] / total * 100}%;background:var(--t${t})" title="Tier ${t}: ${bt[t]}"></span>`).join("");
+  $("species-legend").innerHTML = Object.entries(bs).sort((a, b) => b[1] - a[1])
+    .map(([s, n]) => `<span style="text-transform:capitalize">${esc(s.replace("_", " "))} ${n}</span>`).join("");
+}
+
+function renderFormula() {
+  const sc = CONFIG.scoring, th = CONFIG.tiers.thresholds;
+  const weights = Object.entries(CONFIG.species_weights).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k.replace("_", " ")} ${v}`).join(", ");
+  $("formula").innerHTML = `TSS = 100 · W<sub>s</sub> · c · (${sc.w_base} + ${sc.w_proximity}·P + ${sc.w_speed}·V)<br>
+    <span class="muted">P = 1 − min(d / ${sc.max_distance_m} m, 1) · V = clamp(v / ${sc.max_closing_speed_mps} m/s)</span><br>
+    <span class="muted">Tiers: &lt;${th[0]} log · ${th[0]}+ push · ${th[1]}+ deter · ${th[2]}+ escalate</span><br>
+    <span class="muted" style="font-family:system-ui;font-size:12px">W<sub>s</sub>: ${esc(weights)}</span>`;
+}
+
+// ───────────────────────── Controls & main loop ─────────────────────────
+let playing = true, acc = 0, last = performance.now();
+function loop(now) {
+  const elapsed = Math.min(0.25, (now - last) / 1000); last = now;
+  if (playing && !editing && !sim.done) {
+    acc += elapsed * Number($("speed").value);
+    let n = 0;
+    while (acc >= DT && n++ < 60 && !sim.done) { step(); acc -= DT; }
+  }
+  render();
+  requestAnimationFrame(loop);
+}
+function restart() { newSim($("scenario").value); acc = 0; playing = true; $("play").textContent = "Pause"; }
+$("play").onclick = () => {
+  if (sim.done) { restart(); return; }
+  playing = !playing; $("play").textContent = playing ? "Pause" : "Play";
+};
+$("restart").onclick = restart;
+$("scenario").onchange = restart;
+
+$("edit-zone").onclick = () => {
+  editing = []; canvas.classList.add("editing");
+  $("edit-zone").hidden = true; $("save-zone").hidden = $("cancel-zone").hidden = false;
+  $("zone-hint").textContent = "Simulation paused. Click the map to place corners (3+), then save.";
+};
+function stopEditing(msg = "") {
+  editing = null; canvas.classList.remove("editing");
+  $("edit-zone").hidden = false; $("save-zone").hidden = $("cancel-zone").hidden = true;
+  $("zone-hint").textContent = msg;
+}
+$("cancel-zone").onclick = () => stopEditing();
+$("save-zone").onclick = () => {
+  if (editing.length < 3) { $("zone-hint").textContent = "Need at least 3 corners."; return; }
+  CONFIG.zone = editing; sim.zone = editing.map((p) => [...p]); sim.detector.zone = sim.zone;
+  stopEditing("Zone saved. Animals now head for the new zone.");
+};
+canvas.addEventListener("click", (e) => {
+  if (!editing) return;
+  const r = canvas.getBoundingClientRect();
+  editing.push(toM((e.clientX - r.left) * canvas.width / r.width, (e.clientY - r.top) * canvas.height / r.height));
+});
+
+renderFormula();
+newSim($("scenario").value);
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
